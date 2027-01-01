@@ -134,7 +134,7 @@ function ProfitLoss({ from, to }: { from: string; to: string }) {
 
 // ---------------------------------------------------------------- balance sheet
 
-interface BS { asOf: string; assets: PlLine[]; liabilities: PlLine[]; equity: PlLine[]; currentProfitMinor: number; totalAssetsMinor: number; totalLiabilitiesEquityMinor: number; balanced: boolean }
+interface BS { asOf: string; assets: PlLine[]; liabilities: PlLine[]; equity: PlLine[]; currentProfitMinor: number; totalAssetsMinor: number; totalLiabilitiesEquityMinor: number; balanced: boolean; advances?: { fromCustomersMinor: number; toSuppliersMinor: number } }
 
 function BalanceSheet({ to }: { to: string }) {
   const q = useStatement<BS>('balance-sheet', { to });
@@ -159,6 +159,9 @@ function BalanceSheet({ to }: { to: string }) {
               </Table>
             </Panel>
           </div>
+          {(!!d.advances?.fromCustomersMinor || !!d.advances?.toSuppliersMinor) && (
+            <p className="mt-3 text-[13px] text-ink-2">Money paid in advance is taken off the dues above: {[d.advances.fromCustomersMinor && `${money(d.advances.fromCustomersMinor)} from customers in receivable`, d.advances.toSuppliersMinor && `${money(d.advances.toSuppliersMinor)} to suppliers in payable`].filter(Boolean).join(', ')}.</p>
+          )}
         </>
       );
     }}</Loading>

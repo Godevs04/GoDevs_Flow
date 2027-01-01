@@ -641,7 +641,7 @@ function CloseYearDialog({ year, onClose }: { year: { startYear: number; label: 
   const qc = useQueryClient();
   const preview = useQuery({
     queryKey: ['periods', 'preview', year?.startYear],
-    queryFn: () => tenantApi.get<{ lines: { code: string; name: string; type: string; netMinor: number }[]; netProfitMinor: number }>('/books/year-close/preview', { startYear: year!.startYear }),
+    queryFn: () => tenantApi.get<{ lines: { code: string; name: string; type: string; netMinor: number }[]; netProfitMinor: number; movedIn?: { startDate: string; profitBeforeMinor: number | null } | null }>('/books/year-close/preview', { startYear: year!.startYear }),
     enabled: Boolean(year),
   });
   const go = useMutation({
@@ -665,6 +665,7 @@ function CloseYearDialog({ year, onClose }: { year: { startYear: number; label: 
             </Table>
           </div>
           <p className={cn('mt-3 text-[15px] font-semibold', p.netProfitMinor >= 0 ? 'text-positive' : 'text-danger')}>Net {p.netProfitMinor >= 0 ? 'profit' : 'loss'} {money(Math.abs(p.netProfitMinor))} to retained earnings</p>
+          {p.movedIn && <p className="mt-2 rounded-control bg-warning-soft px-3 py-2.5 text-[13px]">You started here on {date(p.movedIn.startDate)}. The profit from before that day is not in this figure{p.movedIn.profitBeforeMinor !== null ? <>: your old program showed {p.movedIn.profitBeforeMinor < 0 ? 'a loss of ' : ''}{money(Math.abs(p.movedIn.profitBeforeMinor))}</> : ''}. The annual result of the business is both together.</p>}
         </>
       )}
     </Dialog>

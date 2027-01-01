@@ -38,6 +38,12 @@ export async function lockStart(o: { finished?: boolean } = {}): Promise<Start> 
   return startOf(s);
 }
 
+/** The day opening stock is booked on, or nothing for a business that never chose a start date: then it is today, as always. */
+export async function openingDay(): Promise<Date | null> {
+  if (!(await db().openingSetup.count())) return null;
+  return (await lockStart()).bookedAt;
+}
+
 /** Today, and tomorrow for somebody who prepares in the evening. Later dates would leave the balances in the future. */
 export async function setStartDate(ctx: Ctx, day: string) {
   if (day > businessDay(new Date(Date.now() + 86_400_000))) throw new AppError('VALIDATION_FAILED', 'The start date can be tomorrow at the latest', { fields: { startDate: 'Too far ahead' } });
@@ -127,6 +133,7 @@ export async function undoBatch(ctx: Ctx, id: string, reason: string) {
     const batch = await tx.migrationBatch.findUnique({ where: { id } });
     if (!batch) throw notFound('File');
     if (batch.state === 'undone') throw new AppError('INVALID_STATE', 'This is undone already');
+    if (batch.kind === 'accounts' && (await tx.openingSetup.count({ where: { gstCreditConfirmedAt: { not: null } } }))) throw new AppError('INVALID_STATE', 'The GST credit in this list is confirmed. Take the confirmation back first.');
     // Locked first, so that no payment can settle one of them in between.
     await rawQuery(Prisma.sql`SELECT id FROM opening_bills WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND "batchId" = ${id}::uuid ORDER BY id FOR UPDATE`);
     const used = await tx.openingBillSettlement.findMany({ where: { openingBill: { batchId: id } }, select: { receipt: { select: { number: true } }, payment: { select: { number: true } }, invoice: { select: { number: true } } }, orderBy: { id: 'asc' } });
@@ -169,7 +176,7 @@ type Batch = Prisma.MigrationBatchGetPayload<object>;
 export const batchOut = ({ organizationId: _o, idempotencyKey: _k, createdBy: _c, undoneBy: _u, fingerprint: _f, ...b }: Omit<Batch, 'billsMinor' | 'advancesMinor'> & { billsMinor: number | bigint; advancesMinor: number | bigint }) => ({ ...b, billsMinor: Number(b.billsMinor), advancesMinor: Number(b.advancesMinor) });
 
 /** Where the business stands: the page "Moving in" and the phone app start from this. */
-export async function openingState() {
+export async function openingState(ctx: Ctx) {
   const s = await db().openingSetup.findFirst();
   const [org, saved, bills] = await Promise.all([
     db().organization.findFirst({ select: { name: true, gstin: true } }),
@@ -182,6 +189,7 @@ export async function openingState() {
   const start = s && startOf(s);
   // Our own bills from before the start may be in the old program as well.
   const own = start ? await db().salesInvoice.count({ where: { date: { lt: start.startsAt }, status: { not: 'void' } } }) : 0;
+  const stock = start && (await db().stockAdjustment.aggregate({ where: { reason: 'opening', date: { lte: start.bookedAt } }, _sum: { valueMinor: true } }));
   return {
     business: { name: org?.name ?? '', gstin: org?.gstin ?? null },
     status: s?.status ?? 'not_started', startDate: start?.day ?? null, bookedOn: start ? businessDay(start.bookedAt) : null,
@@ -190,6 +198,7 @@ export async function openingState() {
     customers: { bills: sum('customer', 'bill'), advances: sum('customer', 'advance') },
     suppliers: { bills: sum('supplier', 'bill'), advances: sum('supplier', 'advance') },
     /** What the page explains in words. */
-    hints: { insideMonth: Boolean(start && !start.day.endsWith('-01')), ownBillsBefore: own },
+    hints: { insideMonth: Boolean(start && !start.day.endsWith('-01')), insideYear: Boolean(start && !(start.startsAt.getDate() === 1 && start.startsAt.getMonth() + 1 === ctx.settings.fyStartMonth)), ownBillsBefore: own },
+    stockMinor: Number(stock?._sum.valueMinor ?? 0),
   };
 }

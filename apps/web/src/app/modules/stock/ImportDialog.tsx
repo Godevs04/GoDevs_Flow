@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Download, FileSpreadsheet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { tenantApi } from '../../../lib/api';
-import { useCan } from '../../../lib/session';
-import { Badge, Button, Dialog, Field, toast } from '../../../ui';
+import { useCan, useTenant } from '../../../lib/session';
+import { Badge, Button, Checkbox, Dialog, Field, toast } from '../../../ui';
 import { saveBlob } from '../sell/shared';
 import { useDefaultWarehouse, WarehouseSelect } from './common';
 
@@ -12,7 +12,7 @@ const HEADINGS = ['Name', 'SKU', 'Barcode', 'Category', 'Brand', 'Unit', 'HSN', 
 const MAX_BYTES = 800_000;
 
 /** Spreadsheets on Windows often save in the older encoding. */
-async function textOf(file: File) {
+export async function textOf(file: File) {
   const bytes = await file.arrayBuffer();
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
 }
@@ -24,10 +24,13 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; csv: string } | null>(null);
   const usual = useDefaultWarehouse();
+  // Only a business with a GSTIN may ever have claimed the GST in its costs.
+  const registered = useTenant((s) => s.session?.branches.some((b) => b.chargesGst !== false) ?? false);
+  const [costsWithGst, setCostsWithGst] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const warehouseId = chosen ?? ((can('inventory.adjustment.create') && usual?.id) || '');
   const send = useMutation({
-    mutationFn: (x: { csv: string; warehouseId: string; commit: boolean }) => tenantApi.post<Report>('/products/import', { csv: x.csv, warehouseId: x.warehouseId || undefined, commit: x.commit }),
+    mutationFn: (x: { csv: string; warehouseId: string; commit: boolean; costsWithGst: boolean }) => tenantApi.post<Report>('/products/import', { csv: x.csv, warehouseId: x.warehouseId || undefined, commit: x.commit, ...(x.costsWithGst ? { costsWithGst: true } : {}) }),
     onSuccess: (r, x) => {
       if (!x.commit) return;
       toast.success(`${r.created.toLocaleString('en-IN')} ${r.styles ? 'items' : items} added`);
@@ -38,7 +41,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
   });
   const { mutate } = send;
   // Checked again whenever the file or the location changes, also when the locations load after the file was chosen.
-  useEffect(() => { if (file) mutate({ csv: file.csv, warehouseId, commit: false }); }, [file, warehouseId, mutate]);
+  useEffect(() => { if (file) mutate({ csv: file.csv, warehouseId, costsWithGst, commit: false }); }, [file, warehouseId, costsWithGst, mutate]);
   const pick = async (f?: File) => {
     if (!f) return;
     if (/\.xlsx?$/i.test(f.name)) return toast.error('Save the sheet as CSV first (File, Save as, CSV)');
@@ -49,7 +52,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
   const headings = [HEADINGS[0], ...(sized ? ['Colour', 'Size'] : []), ...(footwear ? ['Article number'] : []), ...HEADINGS.slice(1)];
   return (
     <Dialog open onClose={onClose} title={`Bring in your ${items}`} wide
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {r?.styles ? 'items' : items}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, costsWithGst, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {r?.styles ? 'items' : items}</Button></>}>
       <p className="text-[13px]">Use a list from your old billing program or a spreadsheet, saved as CSV. Only the name is needed. Nothing is saved until you press Add, and {items} you already have are never changed.</p>
       {sized && <p className="mt-2 text-[13px]">Give each size its own row, with the same name and its own colour and size. Rows with the same name become one style. New sizes of a style you already have are added to it.{footwear && ' If a style comes in several widths, add a column called Width.'}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -61,6 +64,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
       {can('inventory.adjustment.create') && (
         <div className="mt-3 max-w-xs"><Field label="Where the opening stock is" optional hint="Only if your file has a stock column">{(f) => <WarehouseSelect id={f.id} value={warehouseId} onChange={setChosen} />}</Field></div>
       )}
+      {registered && <Checkbox className="mt-3 text-[13px]" label="The costs in this file contain GST that I claimed" description="The GST is then taken out of the cost and the stock value. Leave it empty if the costs are without GST, or if you could not claim it." checked={costsWithGst} onChange={(e) => setCostsWithGst(e.target.checked)} />}
       {send.isPending && !send.variables?.commit && <p role="status" className="mt-4 text-[13px] text-ink-3">Checking the file…</p>}
       {r && file && !send.isPending && (
         <div className="mt-4 space-y-3" aria-live="polite">

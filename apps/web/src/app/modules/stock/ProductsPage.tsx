@@ -58,7 +58,7 @@ export function ProductsPage() {
   const single = Boolean(ds || dc);
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(params.get('import') === '1' && can('catalog.product.create'));
   const exporting = useMutation({ mutationFn: () => downloadFile('/products/export', {}, 'godevsflow-items.csv'), onError: toast.error });
   const w = useWords();
   const dq = useDebounced(q);

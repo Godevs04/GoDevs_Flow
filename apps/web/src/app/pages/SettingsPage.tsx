@@ -110,6 +110,7 @@ export function SettingsPage() {
             {isOwner && hasApi && <Link to="/app/settings/integrations" className="inline-flex h-8 items-center rounded-control border border-line-strong px-3 text-[13px] font-medium hover:bg-sunken">API and webhooks</Link>}
             {can('core.module.configure') && <Button size="sm" onClick={() => setReviewing(true)}>Review setup</Button>}
           </div>
+          {can('accounting.opening.manage') && <p className="mt-3 text-[13px] text-ink-3">Coming from another program? <Link to="/app/settings/moving-in" className="font-medium text-brand hover:underline">Moving in</Link> brings your customers, unpaid bills and balances.</p>}
           {reviewing && <SetupDialog onClose={() => setReviewing(false)} />}
         </Panel>
         </div>

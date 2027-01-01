@@ -30,7 +30,7 @@ export function AccountsPage() {
   return (
     <>
       <PageHeader title="Chart of accounts" description="Every rupee lands in one of these accounts. Balances are live from posted journals."
-        actions={can('accounting.account.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New account</Button>} />
+        actions={<>{can('accounting.opening.manage') && <Button onClick={() => navigate('/app/settings/moving-in')}>Opening balances</Button>}{can('accounting.account.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New account</Button>}</>} />
       {list.isLoading ? <Panel><TableSkeleton cols={4} /></Panel> : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : (
         <>
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

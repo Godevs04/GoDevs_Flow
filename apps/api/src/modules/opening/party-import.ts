@@ -24,7 +24,7 @@ export type Reason = (typeof REASONS)[number];
 export type Decision = 'use' | 'new' | 'skip' | (string & {});
 export interface ImportInput { csv: string; branchId?: string; /** What a minus sign means in this file. */ minus?: 'advance' | 'bill'; decisions?: Record<string, string>; all?: Partial<Record<Reason, string>> }
 export type LineResult = 'new' | 'exists' | 'decide' | 'problem' | 'left_out';
-export interface LineOut { line: number; name: string; result: LineResult; reason?: Reason; message?: string; candidates?: { id: string; name: string; phone?: string; city?: string }[]; billMinor?: number; advanceMinor?: number; number?: string }
+export interface LineOut { line: number; name: string; result: LineResult; reason?: Reason; message?: string; /** The line whose number carries the decision: the first of this person. */ decideAt?: number; candidates?: { id: string; name: string; phone?: string; city?: string }[]; billMinor?: number; advanceMinor?: number; number?: string }
 
 type Data = z.infer<typeof customerSchema> & z.infer<typeof supplierSchema>;
 type Known = { id: string; name: string; phone: string | null; gstin: string | null; archivedAt: Date | null; address: unknown };
@@ -212,17 +212,19 @@ export async function planImport(ctx: Ctx, who: Who, start: Start, input: Import
     else plan = { action: 'create', person: p };
 
     const usable = p.lines.filter((l) => !l.problem);
+    let asked: Partial<LineOut> | null = null;
     for (const l of p.lines) if (l.problem) say(l, { result: 'problem', message: l.problem });
     if (ask) {
       const said = input.decisions?.[String(p.lines[0]!.line)] ?? input.all?.[ask.reason];
       const pick = said === 'use' ? ask.found[0] : ask.found.find((k) => k.id === said);
-      if (said === 'skip') { for (const l of usable) say(l, { result: 'left_out', reason: ask.reason }); continue; }
+      const candidates = ask.found.slice(0, 5).map((k) => ({ id: k.id, name: k.name, phone: k.phone ?? undefined, city: (k.address as { city?: string } | null)?.city }));
+      asked = { reason: ask.reason, message: ask.message, decideAt: p.lines[0]!.line, candidates };
+      if (said === 'skip') { for (const l of usable) say(l, { result: 'left_out', ...asked }); continue; }
       if (said === 'new') plan = { action: 'create', /* A phone number can stand once per customer. */ dropPhone: who === 'customer' && ['two_names', 'archived'].includes(ask.reason), person: p };
       else if (said === 'use' && twin) plan = twin;
       else if (pick) plan = { action: 'use', id: pick.id, person: p };
       else {
-        const candidates = ask.found.slice(0, 5).map((k) => ({ id: k.id, name: k.name, phone: k.phone ?? undefined, city: (k.address as { city?: string } | null)?.city }));
-        for (const l of usable) say(l, { result: 'decide', reason: ask.reason, message: ask.message, candidates });
+        for (const l of usable) say(l, { result: 'decide', ...asked });
         continue;
       }
     }
@@ -242,7 +244,8 @@ export async function planImport(ctx: Ctx, who: Who, start: Start, input: Import
       if (twice) { say(l, { result: 'problem', message: ['Opening balance', 'Advance'].includes(twice.number) ? 'A second amount for the same person needs a bill number' : `Bill ${twice.number} is in the file twice` }); continue; }
       keys.forEach((k) => inFile.add(k));
       kept.push(l);
-      say(l, { result: plan.action === 'use' ? 'exists' : 'new' });
+      // A question that was answered stays visible, so that the answer can be changed.
+      say(l, { result: plan.action === 'use' ? 'exists' : 'new', ...(asked ?? {}) });
     }
     if (!kept.length) continue;
     if (plan === twin) { plan.person = { ...plan.person, lines: [...plan.person.lines, ...kept] }; continue; }
@@ -271,7 +274,7 @@ function reportOf(who: Who, start: Start, branchId: string, plan: Plan, input: I
     people: { new: plan.people.filter((p) => p.action !== 'use').length, existing: plan.people.filter((p) => p.action === 'use').length },
     bills: bills.filter((b) => b.kind === 'bill').length, billsMinor: sum('bill'), advances: bills.filter((b) => b.kind === 'advance').length, advancesMinor: sum('advance'),
     /** Everything that needs a look, and the first of the others. */
-    lines: plan.lines.filter((l) => ['decide', 'problem', 'left_out'].includes(l.result) || ok++ < MANY),
+    lines: plan.lines.filter((l) => l.reason || l.result === 'problem' || ok++ < MANY),
     /** The lines left out as they came, with the reason, to correct and send again. */
     leftOut: left.length ? toCsv([[...plan.head, 'Reason'], ...left.map((l) => [...plan.head.map((_h, i) => plan.raw.get(l.line)?.[i] ?? ''), l.message ?? 'Left out'])]) : null,
   };

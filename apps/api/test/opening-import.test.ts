@@ -176,6 +176,25 @@ describe('every mistake is named with its line, and only that line is left out',
   });
 });
 
+describe('the saved lists', () => {
+  it('show customers and suppliers apart, with the name on an entry by hand', async () => {
+    const o = await shop();
+    const buyer = await made(post(o.token, '/customers', { name: 'Hand Buyer' }));
+    const seller = await made(post(o.token, '/suppliers', { name: 'Hand Seller' }));
+    await made(post(o.token, '/opening/bills', { party: 'customer', partyId: buyer.id, kind: 'bill', amountMinor: 100_00, number: 'A1' }));
+    await made(post(o.token, '/opening/bills', { party: 'supplier', partyId: seller.id, kind: 'bill', amountMinor: 200_00, number: 'B1' }));
+    const csv = sheet(['Name'], ['From A List']);
+    await made(save(o, 'suppliers', csv, (await check(o, 'suppliers', csv)).token));
+    const of = async (q: string) => (await get(o.token, `/opening/batches${q}`)).items.map((b: Json) => [b.kind, b.partyName]);
+    expect(await of('?for=customers')).toEqual([['bill', 'Hand Buyer']]);
+    expect(await of('?for=suppliers')).toEqual([['suppliers', null], ['bill', 'Hand Seller']]);
+    expect(await of('?for=accounts')).toEqual([]);
+    expect(await of('')).toHaveLength(3);
+    const wrong = await api().get('/api/v1/opening/batches?for=constructor').set({ Authorization: `Bearer ${o.token}` });
+    expect(wrong.status).toBe(422);
+  });
+});
+
 describe('a person decides what the program cannot know', () => {
   const base = ['', '', '', '', '', ''];
   it('same name, same GSTIN, archived, one number for two names', async () => {
@@ -190,11 +209,15 @@ describe('a person decides what the program cannot know', () => {
     const r = await check(o, 'customers', csv);
     expect([2, 3, 4, 5, 6].map((n) => [line(r, n).result, line(r, n).reason])).toEqual([['decide', 'name'], ['decide', 'gstin'], ['decide', 'archived'], ['new', undefined], ['decide', 'two_names']]);
     expect(line(r, 2).candidates).toMatchObject([{ id: same.id, name: 'Selvi' }]);
+    expect([2, 3, 4, 5, 6].map((n) => line(r, n).decideAt)).toEqual([2, 3, 4, undefined, 6]);
     await refused(save(o, 'customers', csv, r.token), 422);
     // One answer for all of a kind, or per line.
     const more = { all: { name: 'use', gstin: 'new' }, decisions: { 4: 'use', 6: 'new' } };
     const d = await check(o, 'customers', csv, more);
     expect(d.counts).toMatchObject({ decide: 0, problem: 0, exists: 2, new: 3 });
+    // An answered question keeps its choices, so that the answer can still be changed.
+    expect(line(d, 2)).toMatchObject({ result: 'exists', reason: 'name', decideAt: 2, candidates: [{ id: same.id }] });
+    expect(line(d, 6)).toMatchObject({ result: 'new', reason: 'two_names', decideAt: 6 });
     await made(save(o, 'customers', csv, d.token, more));
     const list = await all(o, 'customers');
     const owed = Object.fromEntries(list.map((c) => [c.name, c.balanceMinor]));
@@ -226,6 +249,7 @@ describe('a person decides what the program cannot know', () => {
     const more = { decisions: { 2: 'skip' } };
     const r = await check(o, 'customers', csv, more);
     expect(r.counts).toMatchObject({ leftOut: 1, new: 1 });
+    expect(line(r, 2)).toMatchObject({ result: 'left_out', reason: 'name', decideAt: 2 });
     await made(save(o, 'customers', csv, r.token, more));
     expect(await all(o, 'customers')).toHaveLength(2);
   });

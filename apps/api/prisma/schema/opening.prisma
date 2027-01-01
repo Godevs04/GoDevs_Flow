@@ -35,25 +35,29 @@ enum OpeningBillKind {
 
 /// One per business: the first day with us, and whether moving in is finished.
 model OpeningSetup {
-  id                String        @id @default(uuid(7)) @db.Uuid
-  organizationId    String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  organizationId       String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   /// Balances are booked on the evening before.
-  startDate         DateTime      @db.Date
-  status            OpeningStatus @default(open)
-  /// Totals read off the old program, in paise: { customers, suppliers, stock, accounts: { "1000": … } }.
-  oldTotals         Json?
+  startDate            DateTime      @db.Date
+  status               OpeningStatus @default(open)
+  /// Totals read off the old program, in paise, and after finishing also the comparison as it was then (opening/finish.ts).
+  oldTotals            Json?
   /// Part of the opening equity that is this year's profit from before the start. A note, never booked.
-  profitBeforeMinor BigInt?
+  profitBeforeMinor    BigInt?
+  /// GST credit from before the start was compared with the portal and moved to the credit accounts: the day it was read there.
+  gstCreditCheckedOn   DateTime?     @db.Date
+  gstCreditConfirmedAt DateTime?     @db.Timestamptz(3)
+  gstCreditConfirmedBy String?       @db.Uuid
   /// Why the totals differ, when moving in was finished with a difference.
-  differenceReason  String?
-  finishedAt        DateTime?     @db.Timestamptz(3)
-  finishedBy        String?       @db.Uuid
-  reopenedAt        DateTime?     @db.Timestamptz(3)
-  reopenedBy        String?       @db.Uuid
-  reopenReason      String?
-  createdBy         String?       @db.Uuid
-  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+  differenceReason     String?
+  finishedAt           DateTime?     @db.Timestamptz(3)
+  finishedBy           String?       @db.Uuid
+  reopenedAt           DateTime?     @db.Timestamptz(3)
+  reopenedBy           String?       @db.Uuid
+  reopenReason         String?
+  createdBy            String?       @db.Uuid
+  createdAt            DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

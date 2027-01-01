@@ -26,6 +26,7 @@ export const useSetupGuide = () => useQuery({ queryKey: ['setup-guide'], queryFn
 /** Ticked by the business's own records, so nobody has to mark anything as done. */
 export function SetupGuide() {
   const q = useSetupGuide();
+  const can = useCan();
   const [reviewing, setReviewing] = useState(false);
   if (!q.data) return null;
   const { steps, industry, canApply, complete } = q.data;
@@ -69,6 +70,7 @@ export function SetupGuide() {
           </li>
         ))}
       </ol>
+      {can('accounting.opening.manage') && <p className="border-t border-line px-4 py-3 text-[13.5px] text-ink-2">Coming from another program? <Link to="/app/settings/moving-in" className="font-medium text-brand hover:underline">Bring your customers, unpaid bills and balances</Link></p>}
     </Panel>
   );
 }

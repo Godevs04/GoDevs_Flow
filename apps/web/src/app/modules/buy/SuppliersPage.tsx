@@ -15,6 +15,7 @@ import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast, useDebounced,
 } from '../../../ui';
 import { CancelDialog } from '../CancelDialog';
+import { type OldBill, OldBills } from '../OldBills';
 import { Attachments } from '../documents/Attachments';
 import { statusLabel, statusTone } from '../stock/common';
 
@@ -24,10 +25,12 @@ export interface Supplier {
   custom?: Record<string, unknown>;
 }
 interface ReceiptRow { id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierInvoiceNo?: string; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string }
+type OpenBill = Pick<ReceiptRow, 'id' | 'number' | 'date' | 'dueDate' | 'balanceMinor'>;
 interface SupplierDetail {
   supplier: Supplier;
   receipts: ReceiptRow[];
-  payments: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[]; voidedAt?: string | null; voidReason?: string | null }[];
+  oldBills?: OldBill[];
+  payments: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[]; oldBills?: { number: string; amountMinor: number }[]; voidedAt?: string | null; voidReason?: string | null }[];
   orders: { id: string; number: string; date: string; status: string; totalMinor: number }[];
   ledger: { id: string; date: string; number: string; memo?: string; debit?: number; credit?: number; balance: number }[];
 }
@@ -146,8 +149,8 @@ export function SupplierDetailPage() {
   const detail = useQuery({ queryKey: ['supplier', id], queryFn: () => tenantApi.get<SupplierDetail>(`/suppliers/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={5} /></Panel>;
   if (detail.isError || !detail.data) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
-  const { supplier: s, receipts, payments, orders, ledger } = detail.data;
-  const open = receipts.filter((r) => r.kind === 'receipt' && r.balanceMinor > 0 && r.status !== 'void');
+  const { supplier: s, oldBills = [], receipts, payments, orders, ledger } = detail.data;
+  const open: OpenBill[] = [...oldBills.filter((b) => b.kind === 'bill' && b.balanceMinor > 0).map((b) => ({ ...b, dueDate: b.dueDate ?? undefined, number: `Old bill ${b.number}` })), ...receipts.filter((r) => r.kind === 'receipt' && r.balanceMinor > 0 && r.status !== 'void')];
   const overdue = open.filter((r) => r.dueDate && new Date(r.dueDate) < new Date());
   const purchased = receipts.filter((r) => r.kind === 'receipt' && r.status !== 'void').reduce((a, r) => a + r.totalMinor, 0);
 
@@ -166,6 +169,7 @@ export function SupplierDetailPage() {
         <StatTile label="Overdue" tone={overdue.length ? 'danger' : 'neutral'} value={money(overdue.reduce((a, r) => a + r.balanceMinor, 0))} sub={overdue.length ? `${overdue.length} past due date` : 'nothing past due'} />
         <StatTile label="Purchased (recent 50 bills)" tone="brand" value={money(purchased)} sub={s.phone ? <a href={`tel:${s.phone}`} className="inline-flex items-center gap-1 hover:text-brand"><Phone className="size-3" />{s.phone}</a> : undefined} />
       </div>
+      <OldBills rows={oldBills} />
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
           <Tabs value={tab} onChange={setTab} items={[{ value: 'bills', label: 'Bills', count: receipts.length }, { value: 'ledger', label: 'Ledger' }, { value: 'payments', label: 'Payments', count: payments.length }, { value: 'orders', label: 'Orders', count: orders.length }]} />
@@ -206,7 +210,7 @@ export function SupplierDetailPage() {
               <Tr key={p.id}>
                 <Td className="font-mono whitespace-nowrap font-medium">{p.number}{p.voidedAt && <span title={p.voidReason ?? undefined}><Badge tone="danger" className="ml-2 font-sans">Cancelled</Badge></span>}</Td><Td className="text-ink-2">{date(p.date)}</Td>
                 <Td><Badge tone="info">{p.method.toUpperCase()}</Badge>{p.reference && <span className="ml-2 text-[12px] text-ink-3">{p.reference}</span>}</Td>
-                <Td className="text-[12px] text-ink-2">{p.allocations.map((a) => `${a.number} (${money(a.amountMinor)})`).join(', ') || 'Advance'}</Td>
+                <Td className="text-[12px] text-ink-2">{[...(p.oldBills ?? []).map((a) => ({ ...a, number: `Old bill ${a.number}` })), ...p.allocations].map((a) => `${a.number} (${money(a.amountMinor)})`).join(', ') || 'Advance'}</Td>
                 <Td align="right" className="font-medium">{money(p.amountMinor)}</Td>
                 <Td align="right">{!p.voidedAt && isOwner && <Button size="sm" variant="ghost" onClick={() => setCancelling(p)}>Cancel</Button>}</Td>
               </Tr>
@@ -239,7 +243,7 @@ export function SupplierDetailPage() {
   );
 }
 
-function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onClose: () => void; supplier: Supplier; openBills: ReceiptRow[] }) {
+function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onClose: () => void; supplier: Supplier; openBills: OpenBill[] }) {
   const qc = useQueryClient();
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState('bank');

@@ -27175,12 +27175,12 @@
     }
    }
   },
-  "/opening/batches": {
+  "/opening/accounts": {
    "get": {
     "tags": [
      "opening"
     ],
-    "operationId": "getOpeningBatches",
+    "operationId": "getOpeningAccounts",
     "description": "Requires permission `accounting.opening.manage`.",
     "security": [
      {
@@ -27206,6 +27206,105 @@
       "$ref": "#/components/responses/Error"
      },
      "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "putOpeningAccounts",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/batches": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpeningBatches",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "for",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "customers",
+        "suppliers",
+        "accounts"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
       "$ref": "#/components/responses/Error"
      }
     }
@@ -27381,6 +27480,240 @@
          "party",
          "partyId",
          "amountMinor"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/finish": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningFinish",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "totals": {
+          "type": "object",
+          "properties": {
+           "customersMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "customerAdvancesMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           "suppliersMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "supplierAdvancesMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           "stockMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "netWorthMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "accounts": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string",
+             "pattern": "^\\d{4,6}$"
+            },
+            "additionalProperties": {
+             "type": "integer",
+             "minimum": -1000000000000,
+             "maximum": 1000000000000
+            }
+           }
+          },
+          "additionalProperties": false
+         },
+         "profitBeforeMinor": {
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "maxLength": 1000
+         }
+        },
+        "required": [
+         "totals"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/gst-credit/confirm": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningGstCreditConfirm",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "checkedOn": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/gst-credit/unconfirm": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningGstCreditUnconfirm",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "reason"
         ],
         "additionalProperties": false
        }
@@ -27607,6 +27940,215 @@
     }
    }
   },
+  "/opening/reconciliation": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpeningReconciliation",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "putOpeningReconciliation",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "totals": {
+          "type": "object",
+          "properties": {
+           "customersMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "customerAdvancesMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           "suppliersMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "supplierAdvancesMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           "stockMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "netWorthMinor": {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           "accounts": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string",
+             "pattern": "^\\d{4,6}$"
+            },
+            "additionalProperties": {
+             "type": "integer",
+             "minimum": -1000000000000,
+             "maximum": 1000000000000
+            }
+           }
+          },
+          "additionalProperties": false
+         },
+         "profitBeforeMinor": {
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "totals"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/reopen": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningReopen",
+    "description": "Requires permission `accounting.opening.manage`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "reason"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
   "/opening/sample/customers": {
    "get": {
     "tags": [
@@ -27675,6 +28217,66 @@
      },
      "404": {
       "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/opening/to-capital": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningToCapital",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "amountMinor": {
+          "type": "integer",
+          "minimum": -1000000000000,
+          "maximum": 1000000000000
+         }
+        },
+        "required": [
+         "amountMinor"
+        ],
+        "additionalProperties": false
+       }
+      }
      }
     }
    }
@@ -39047,6 +39649,9 @@
          "warehouseId": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "costsWithGst": {
+          "type": "boolean"
          }
         },
         "required": [
@@ -54976,6 +55581,9 @@
          "note": {
           "type": "string",
           "maxLength": 300
+         },
+         "costsWithGst": {
+          "type": "boolean"
          },
          "lines": {
           "minItems": 1,

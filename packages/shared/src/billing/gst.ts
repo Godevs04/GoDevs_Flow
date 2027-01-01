@@ -1,4 +1,4 @@
-import { RATE_SCALE } from '../money';
+import { divRound, RATE_SCALE } from '../money';
 
 /** GST rates to choose from since 22 September 2025 (RATE_SCALE). An item or an old bill may still carry another one, such as 12% or 28%. */
 export const GST_SLABS = [0, 25, 300, 500, 1800, 4000] as const;
@@ -29,6 +29,11 @@ export function rateAt(t: LineTax & { cessRate?: number; priceIncludesTax?: bool
 /** The rate of one piece at a price written the way the item's prices are. */
 export const itemRateAt = (p: TaxedItem | null | undefined, priceMinor: number, o: { priceIncludesTax?: boolean } = {}) =>
   rateAt({ ...lineTax(p), cessRate: p?.cessRate ?? 0, priceIncludesTax: o.priceIncludesTax ?? p?.priceIncludesTax ?? true }, priceMinor, 1000);
+/** What a price with GST in it is without it. For goods whose rate follows the price, the rate of this price. */
+export function withoutGst(p: TaxedItem | null | undefined, priceMinor: number) {
+  const rate = BigInt(itemRateAt(p, priceMinor, { priceIncludesTax: true }) + (p?.cessRate ?? 0));
+  return Number(divRound(BigInt(priceMinor) * RATE_SCALE, RATE_SCALE + rate));
+}
 /**
  * What to look at again before an item whose rate follows the price is saved. The user decides; nothing is refused.
  * - A price with GST that is above the limit at the lower rate, but not at the higher one (₹2,625.01 to ₹2,950): it is billed at 18%.

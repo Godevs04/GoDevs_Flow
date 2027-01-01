@@ -1,10 +1,12 @@
-import { wholeQtyError } from '@godevsflow/shared/billing';
+import { wholeQtyError, withoutGst } from '@godevsflow/shared/billing';
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { postJournal } from '../accounting/ledger.service';
+import { chargesGst } from '../../lib/gst';
+import { openingDay } from '../opening/opening.service';
 import { strip } from '../sales/views';
 import { costOf } from './costing';
 import { allocateBatches, cleanSerials, moveStock, shiftSerials, updateAverageCost, upsertBatch, warehouseOf } from './stock.service';
@@ -14,7 +16,14 @@ export interface AdjustmentInput {
   reason: 'damage' | 'expiry' | 'theft' | 'wastage' | 'correction' | 'opening' | 'count' | 'other';
   note?: string;
   idempotencyKey?: string;
+  /** Opening stock only: the costs contain GST that the business claimed before, so it is not part of the stock. */
+  costsWithGst?: boolean;
   lines: { productId: string; qtyMilli: number; batchId?: string; batchNo?: string; expiryDate?: string; unitCostMinor?: number; serialNos?: string[] }[];
+}
+
+/** Taking GST out of a cost is right only where it was claimed: with a GSTIN. Otherwise the shop really paid it. */
+async function assertClaimsGst(branchId: string) {
+  if (!(await chargesGst(branchId))) throw new AppError('VALIDATION_FAILED', 'Without a GSTIN the GST you paid is part of the cost. Leave the costs as they are.', { fields: { costsWithGst: 'No GSTIN' } });
 }
 
 const LINES = { lines: { orderBy: { lineNo: 'asc' as const } } };
@@ -56,17 +65,21 @@ export async function findTransferByKey(idempotencyKey: string) {
 /** Signed adjustments. Increases at a cost update average cost; value differences post to shrinkage (or opening equity). */
 export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra: { countRef?: string } = {}) {
   return inTransaction(async (tx) => {
+    // With a start date, opening stock is booked with the other opening balances: on the evening before it.
+    const opening = input.reason === 'opening' ? await openingDay() : null;
     const wh = await warehouseOf(ctx, input.warehouseId);
     if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Add at least one item');
+    if (input.costsWithGst) await assertClaimsGst(wh.branchId);
     const products = await productsById(input.lines.map((l) => l.productId));
     const number = await nextNumber('ADJ', { scope: await branchCode(wh.branchId), fyStartMonth: ctx.settings.fyStartMonth });
     const id = newId();
     const ref = { kind: 'stock_adjustment', id, number };
     let value = 0;
     const lines = [];
-    for (const [i, l] of input.lines.entries()) {
-      const p = products.get(l.productId);
+    for (const [i, line] of input.lines.entries()) {
+      const p = products.get(line.productId);
       if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
+      const l = input.costsWithGst && line.unitCostMinor != null ? { ...line, unitCostMinor: withoutGst(p, line.unitCostMinor) } : line;
       if (!Number.isSafeInteger(l.qtyMilli) || l.qtyMilli === 0) throw new AppError('VALIDATION_FAILED', `Enter a quantity for ${p.name}`);
       const serialNos = serialsFor(p, l.qtyMilli, l.serialNos);
       let batchId = l.batchId;
@@ -94,16 +107,16 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
         const fresh = serialNos.filter((sn) => !existing.some((x) => x.serialNo === sn));
         if (fresh.length) await tx.serial.createMany({ data: fresh.map((serialNo) => ({ productId: p.id, serialNo, warehouseId: wh.id, costMinor: unitCost, status: 'in_stock' as const })) });
       }
-      await moveStock(ctx, { productId: p.id, warehouseId: wh.id, branchId: wh.branchId, batchId, qtyMilli: l.qtyMilli, type: input.reason === 'opening' ? 'opening' : input.reason === 'count' ? 'count' : input.reason === 'wastage' ? 'wastage' : 'adjustment', unitCostMinor: unitCost, valueMinor: worth, ref, reason: input.note ?? input.reason, productName: p.name, allowNegative: false, serialNos });
+      await moveStock(ctx, { productId: p.id, warehouseId: wh.id, branchId: wh.branchId, batchId, qtyMilli: l.qtyMilli, type: input.reason === 'opening' ? 'opening' : input.reason === 'count' ? 'count' : input.reason === 'wastage' ? 'wastage' : 'adjustment', unitCostMinor: unitCost, ...(opening ? { date: opening } : {}), valueMinor: worth, ref, reason: input.note ?? input.reason, productName: p.name, allowNegative: false, serialNos });
       value += worth;
       lines.push({ lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, batchId, batchNo, serialNos: serialNos ?? [], qtyMilli: l.qtyMilli, unitCostMinor: unitCost });
     }
     const adj = await tx.stockAdjustment.create({
-      data: { id, number, branchId: wh.branchId, warehouseId: wh.id, reason: input.reason, note: input.note, idempotencyKey: input.idempotencyKey, valueMinor: value, createdBy: ctx.userId, lines: { create: lines } },
+      data: { id, number, branchId: wh.branchId, warehouseId: wh.id, reason: input.reason, note: input.note, idempotencyKey: input.idempotencyKey, ...(opening ? { date: opening } : {}), valueMinor: value, createdBy: ctx.userId, lines: { create: lines } },
       include: LINES,
     });
     const counter = input.reason === 'opening' ? '3200' : input.reason === 'wastage' ? '5300' : '5200';
-    await postJournal(ctx, { memo: `Stock ${input.reason} ${number}`, source: ref, postingKey: `adjustment:${id}`, branchId: wh.branchId, lines: value >= 0 ? [{ account: '1200', debit: value }, { account: counter, credit: value }] : [{ account: counter, debit: -value }, { account: '1200', credit: -value }] });
+    await postJournal(ctx, { ...(opening ? { date: opening } : {}), memo: `Stock ${input.reason} ${number}`, source: ref, postingKey: `adjustment:${id}`, branchId: wh.branchId, lines: value >= 0 ? [{ account: '1200', debit: value }, { account: counter, credit: value }] : [{ account: counter, debit: -value }, { account: '1200', credit: -value }] });
     return withLines(adj);
   });
 }

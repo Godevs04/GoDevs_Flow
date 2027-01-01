@@ -161,7 +161,7 @@ inventoryRouter.get('/stock/adjustments', requirePermission('inventory.adjustmen
 });
 
 inventoryRouter.post('/stock/adjustments', requirePermission('inventory.adjustment.create'), async (req, res) => {
-  const input = parse(z.object({ warehouseId: uuid, reason: z.enum(['damage', 'expiry', 'theft', 'wastage', 'correction', 'opening', 'other']), note: optStr(300), lines: z.array(adjLine).min(1).max(300) }), req.body);
+  const input = parse(z.object({ warehouseId: uuid, reason: z.enum(['damage', 'expiry', 'theft', 'wastage', 'correction', 'opening', 'other']), note: optStr(300), costsWithGst: z.boolean().optional(), lines: z.array(adjLine).min(1).max(300) }).refine((v) => !v.costsWithGst || v.reason === 'opening', { path: ['costsWithGst'], message: 'Only for opening stock' }), req.body);
   const wh = (await visibleWarehouses(req)).find((w) => w.id === input.warehouseId);
   if (!wh) throw notFound('Stock location');
   const { row: adj, replayed } = await once(req, findAdjustmentByKey, async (idempotencyKey) => createAdjustment(await ctxFrom(req), { ...input, idempotencyKey }));
