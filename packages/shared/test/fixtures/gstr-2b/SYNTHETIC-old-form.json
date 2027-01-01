@@ -1,0 +1,181 @@
+{
+ "_fixture_notice": {
+  "synthetic": true,
+  "not_a_gstn_export": true,
+  "layout": "GSTR-2B with the taxes per rate",
+  "warning": "Everything here is made up. Written by hand after published examples, not by the GST portal. Not proof that a real file can be read."
+ },
+ "file": {
+  "chksum": "synthetic",
+  "data": {
+   "gstin": "33AAAAA0000A1Z5",
+   "rtnprd": "032021",
+   "version": "1.0",
+   "gendt": "14-04-2021",
+   "itcsumm": {
+    "itcavl": {},
+    "itcunavl": {}
+   },
+   "cpsumm": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 2
+     },
+     {
+      "ctin": "29CCCCC2222C1Z1",
+      "ttldocs": 1
+     }
+    ],
+    "cdnr": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 1
+     }
+    ]
+   },
+   "docdata": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/101",
+        "typ": "R",
+        "dt": "02-03-2021",
+        "val": 17680,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "items": [
+         {
+          "num": 1,
+          "rt": 5,
+          "txval": 1000,
+          "cgst": 25,
+          "sgst": 25,
+          "igst": 0,
+          "cess": 0
+         },
+         {
+          "num": 2,
+          "rt": 12,
+          "txval": 1500,
+          "cgst": 90,
+          "sgst": 90,
+          "igst": 0,
+          "cess": 0
+         },
+         {
+          "num": 3,
+          "rt": 18,
+          "txval": 10000,
+          "cgst": 900,
+          "sgst": 900,
+          "igst": 0,
+          "cess": 0
+         },
+         {
+          "num": 4,
+          "rt": 28,
+          "txval": 2000,
+          "cgst": 280,
+          "sgst": 280,
+          "igst": 0,
+          "cess": 240
+         }
+        ]
+       },
+       {
+        "inum": "SYN/102",
+        "typ": "R",
+        "dt": "31-03-2021",
+        "val": 1050,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "items": [
+         {
+          "num": 1,
+          "rt": 5,
+          "txval": 1000,
+          "cgst": 25,
+          "sgst": 25,
+          "igst": 0,
+          "cess": 0
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "ctin": "29CCCCC2222C1Z1",
+      "trdnm": "Synthetic Supplier B",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/101",
+        "typ": "R",
+        "dt": "15-03-2021",
+        "val": 1180,
+        "pos": "29",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "items": [
+         {
+          "num": 1,
+          "rt": 18,
+          "txval": 1000,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 180,
+          "cess": 0
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "cdnr": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "nt": [
+       {
+        "ntnum": "SYN/CN7",
+        "typ": "C",
+        "suptyp": "R",
+        "dt": "20-03-2021",
+        "val": 118,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "items": [
+         {
+          "num": 1,
+          "rt": 18,
+          "txval": 100,
+          "cgst": 9,
+          "sgst": 9,
+          "igst": 0,
+          "cess": 0
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

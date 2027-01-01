@@ -208,7 +208,7 @@ function CashFlow({ from, to }: { from: string; to: string }) {
 // ---------------------------------------------------------------- GST
 
 type GstRow = { id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
-interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; expenseTaxMinor: number; netPayableMinor: number; supplyBillsMinor: number }
+interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; claimedTaxMinor: number; waitingTaxMinor: number; givenBackTaxMinor: number; expenseTaxMinor: number; netPayableMinor: number; supplyBillsMinor: number }
 
 const KIND_LABEL: Record<string, string> = { sale: 'Sales', invoice: 'Sales', credit_note: 'Credit notes', purchase: 'Purchases', receipt: 'Purchases', return: 'Purchase returns' };
 
@@ -236,6 +236,7 @@ function GstTable({ rows, negKind, showB2b }: { rows: GstRow[]; negKind: string;
 }
 
 function GstSummary({ from, to }: { from: string; to: string }) {
+  const can = useCan();
   const q = useStatement<GST>('gst', { from, to });
   return (
     <Loading q={q}>{() => {
@@ -244,15 +245,16 @@ function GstSummary({ from, to }: { from: string; to: string }) {
         <>
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Output tax (on sales)" value={money(d.outputTaxMinor)} tone="warning" icon={<ArrowUpRight className="size-4" />} />
-            <StatTile label="GST on purchases" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} sub="Not checked with GSTR-2B" />
+            <StatTile label="GST claimed on purchases" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} sub={d.inputTaxMinor !== d.claimedTaxMinor ? `${money(d.inputTaxMinor - d.claimedTaxMinor)} of it from older purchases` : 'By the month of the return'} />
             <StatTile label={d.netPayableMinor >= 0 ? 'Estimated GST to pay' : 'Estimated GST left over'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="GST on expenses is not taken off" />
           </div>
           {d.supplyBillsMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">Bills of supply in this period, less returns: <b className="tabular">{money(d.supplyBillsMinor)}</b>. Under the composition scheme you still owe tax on your turnover. Pay it yourself with form CMP-08 by the 18th after each quarter, and file GSTR-4 by 30 June. GoDevsFlow does not work the amount out, and it is not part of the figures above.</p>}
-          <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">This is an estimate from the bills you entered. Your suppliers’ bills have not been compared with GSTR-2B on the GST portal. Compare them before you claim credit or file a return.</p>
+          {d.waitingTaxMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">Waiting now, not taken off: <b className="tabular">{money(d.waitingTaxMinor)}</b> GST on purchases. It counts once you claim it. {can('accounting.gst.view') && <Link className="font-medium text-brand hover:underline" to="/app/gst-credit">Look at it</Link>}</p>}
+          <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">This is an estimate from the bills you entered and the GST you claimed. Purchases from before GST could be claimed here count by their date and were never compared with GSTR-2B. Compare the figures with the GST portal before you file a return.</p>
           {d.expenseTaxMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">GST entered on expenses in this period: <b className="tabular">{money(d.expenseTaxMinor)}</b>. It is not claimed as credit above. Ask your accountant which expenses qualify.</p>}
           <div className="space-y-4">
             <Panel flush title="Outward supplies (GSTR-1 view)"><GstTable rows={d.outward} negKind="credit_note" showB2b /></Panel>
-            <Panel flush title="Inward supplies (GST on purchases)"><GstTable rows={d.inward} negKind="return" /></Panel>
+            <Panel flush title="Inward supplies (GST on the bills of this period, claimed or not)"><GstTable rows={d.inward} negKind="return" /></Panel>
             <Panel flush title="HSN-wise summary of outward supplies">
               {!d.hsn.length ? <EmptyState title="No sales in this period" /> : (
                 <Table>

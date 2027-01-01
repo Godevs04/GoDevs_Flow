@@ -19614,6 +19614,557 @@
     }
    }
   },
+  "/gst-credits": {
+   "get": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "getGstCredits",
+    "description": "Requires permission `accounting.gst.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/gst-credits/{id}": {
+   "get": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "getGstCreditsById",
+    "description": "Requires permission `accounting.gst.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/gst-credits/{id}/claim-again": {
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstCreditsByIdClaimAgain",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-credits/{id}/give-back": {
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstCreditsByIdGiveBack",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-credits/{id}/lose": {
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstCreditsByIdLose",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-credits/{id}/unclaim": {
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstCreditsByIdUnclaim",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-credits/claim": {
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstCreditsClaim",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "creditId": {
+             "type": "string",
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "amountMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 1000000000000
+            }
+           },
+           "required": [
+            "creditId",
+            "amountMinor"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "returnMonth": {
+          "type": "string",
+          "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$"
+         },
+         "received": {
+          "type": "boolean"
+         },
+         "forBusiness": {
+          "type": "boolean"
+         },
+         "seenOnPortal": {
+          "default": false,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "items",
+         "returnMonth",
+         "received",
+         "forBusiness"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-statements": {
+   "get": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "getGstStatements",
+    "description": "Requires permission `accounting.gst.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "postGstStatements",
+    "description": "Requires permission `accounting.gst.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gst-statements/{id}/documents": {
+   "get": {
+    "tags": [
+     "accounting"
+    ],
+    "operationId": "getGstStatementsByIdDocuments",
+    "description": "Requires permission `accounting.gst.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/holidays": {
    "get": {
     "tags": [

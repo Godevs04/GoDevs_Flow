@@ -346,11 +346,12 @@ model RaBill {
   createdAt       DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
 
-  contract     Contract @relation(fields: [organizationId, contractId], references: [organizationId, id])
-  project      Project  @relation(fields: [organizationId, projectId], references: [organizationId, id])
-  supplier     Supplier @relation(fields: [organizationId, supplierId], references: [organizationId, id])
-  tdsCoveredBy RaBill?  @relation("TdsCatchUp", fields: [organizationId, tdsCoveredById], references: [organizationId, id])
-  tdsCovers    RaBill[] @relation("TdsCatchUp")
+  contract     Contract   @relation(fields: [organizationId, contractId], references: [organizationId, id])
+  project      Project    @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  supplier     Supplier   @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  tdsCoveredBy RaBill?    @relation("TdsCatchUp", fields: [organizationId, tdsCoveredById], references: [organizationId, id])
+  tdsCovers    RaBill[]   @relation("TdsCatchUp")
+  gstCredit    GstCredit?
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

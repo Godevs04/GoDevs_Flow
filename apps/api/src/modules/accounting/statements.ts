@@ -5,6 +5,7 @@
  */
 import { db, Prisma, rawQuery } from '../../db/client';
 import { milliQty, rupees, toCsv, type CsvCell } from '../../lib/csv';
+import { creditFigures } from './gst-credit.service';
 import { requireTenant } from '../../lib/tenant-context';
 import { ensureChartOfAccounts } from './ledger.service';
 
@@ -182,8 +183,15 @@ async function gst(q: StatementQuery) {
     WHERE i."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' AND ${supplyBill} ${at(Prisma.sql`i."branchId"`)}`);
   const signed = (rows: GstRow[], neg: string) => rows.reduce((a, r) => a + (r.id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
   const outputTax = signed(outward, 'credit_note');
-  const inputTax = signed(inward, 'return');
-  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, expenseTaxMinor: n(exp?.n), expenseTaxClaimed: false, netPayableMinor: outputTax - inputTax, supplyBillsMinor: n(supply?.n) };
+  // Purchases from before the states of credit count as they were booked. Newer ones count once they are claimed.
+  const [old] = await rawQuery<{ n: bigint | null }>(Prisma.sql`
+    SELECT SUM((CASE WHEN r.kind = 'return' THEN -1 ELSE 1 END) * (x."cgstMinor" + x."sgstMinor" + x."igstMinor" + x."cessMinor")) AS n
+    FROM purchase_receipt_taxes x JOIN purchase_receipts r ON r.id = x."receiptId" AND r."organizationId" = x."organizationId"
+    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted' AND r."taxUse" = 'credit' ${at(Prisma.sql`r."branchId"`)}
+      AND NOT EXISTS (SELECT 1 FROM gst_credits c WHERE c."organizationId" = r."organizationId" AND c."receiptId" = COALESCE(r."originalReceiptId", r.id))`);
+  const credit = await creditFigures(f, t, q.branchIds);
+  const inputTax = n(old?.n) + credit.claimedMinor;
+  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, /** Of it, claimed bill by bill. The rest is older. */ claimedTaxMinor: credit.claimedMinor, /** Now, whatever the period. */ waitingTaxMinor: credit.waitingMinor, givenBackTaxMinor: credit.givenBackMinor, expenseTaxMinor: n(exp?.n), expenseTaxClaimed: false, netPayableMinor: outputTax - inputTax, supplyBillsMinor: n(supply?.n) };
 }
 
 const BUILDERS = { 'trial-balance': trialBalance, 'profit-loss': profitLoss, 'balance-sheet': balanceSheet, 'cash-flow': cashFlow, gst } as const;
@@ -244,7 +252,7 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
         ...d.inward.map((r) => ['Inward', pctOf(r.id.rate), KIND_LABEL[r.id.kind] ?? r.id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
         [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
         ...d.hsn.map((h) => [h.id.hsn || '(none)', pctOf(h.id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
-        [], ['Output tax', rupees(d.outputTaxMinor)], ['GST on purchases (not checked with GSTR-2B)', rupees(d.inputTaxMinor)], ['Estimated GST to pay', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
+        [], ['Output tax', rupees(d.outputTaxMinor)], ['GST claimed on purchases', rupees(d.inputTaxMinor)], ['GST on purchases, waiting now (not taken off)', rupees(d.waitingTaxMinor)], ['Estimated GST to pay', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
         ...(d.supplyBillsMinor ? [['Bills of supply, less returns (composition: tax on turnover is not worked out here)', rupees(d.supplyBillsMinor)]] : []),
       ];
     }

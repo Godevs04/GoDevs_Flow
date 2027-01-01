@@ -9,7 +9,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { anyGstCredit, anyRegistration, noCreditReason } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { requireTenant } from '../../lib/tenant-context';
-import { ensureChartOfAccounts, postJournal, type PostingLine, reverseJournal } from '../accounting/ledger.service';
+import { ensureChartOfAccounts, freeCode, postJournal, type PostingLine, reverseJournal } from '../accounting/ledger.service';
 import { branchFor, lockStart, OPENING_EQUITY, undoBatch } from './opening.service';
 
 /** Credit that only the old program knows. It is not in the credit accounts, and nothing claims it. */
@@ -28,7 +28,7 @@ export function whyNot(a: Kind): string | null {
   if (a.code === '2200') return 'Enter store credit as an advance of the customer';
   if (a.type === 'equity') return 'What the business is worth is worked out from the other balances';
   if (a.type !== 'asset' && a.type !== 'liability') return 'Income and expenses from before the start stay in the old program';
-  if (a.subtype === 'gst_before' || (a.type === 'asset' && a.subtype === 'tax')) return 'Enter old GST credit in its own field';
+  if (['gst_before', 'gst_waiting', 'gst_given_back'].includes(a.subtype ?? '') || (a.type === 'asset' && a.subtype === 'tax')) return 'Enter old GST credit in its own field';
   return null;
 }
 /** The side the account usually stands on. */
@@ -66,11 +66,6 @@ async function addAccount(name: string, side: 'own' | 'owe') {
     return same;
   }
   return db().account.create({ data: { code: await freeCode(side === 'own' ? 1600 : 2500), name, type } });
-}
-async function freeCode(from: number) {
-  const used = new Set((await db().account.findMany({ where: { code: { gte: String(from), lt: String(from + 400) } }, select: { code: true } })).map((a) => a.code));
-  for (let n = from; n < from + 400; n++) if (!used.has(String(n))) return String(n);
-  throw new AppError('INVALID_STATE', 'There is no free account number left in this range');
 }
 
 const same = (a: readonly Kept[], b: readonly Kept[]) => { const key = (k: readonly Kept[]) => JSON.stringify(k.map((x) => [x.code, x.amountMinor, x.heads ? HEADS.map((h) => x.heads![h]) : 0]).sort()); return key(a) === key(b); };

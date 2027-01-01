@@ -33,8 +33,8 @@ export function hasGrant(grants: readonly string[], permission: string): boolean
 /** The owner of the business: the locked Owner role is the only one that holds `*`, and only an owner can give it. */
 export const isOwner = (subject: Pick<PermissionSubject, 'grants'>) => subject.grants.includes('*');
 
-/** Everyday money screens, and moving in. They come with billing or purchasing, which post to the same books, not only with accounting. */
-const EVERYDAY_MONEY = ['accounting.expense.', 'accounting.summary.', 'accounting.opening.'];
+/** Everyday money screens, GST credit, and moving in. They come with billing or purchasing, which post to the same books, not only with accounting. */
+const EVERYDAY_MONEY = ['accounting.expense.', 'accounting.summary.', 'accounting.opening.', 'accounting.gst.'];
 const BRINGS_MONEY = ['accounting', 'pos', 'purchasing'];
 
 /** Whether the organisation's active modules include what a permission is about. */

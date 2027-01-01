@@ -56,7 +56,7 @@ export async function moneySummary(q: MoneySummaryQuery) {
     cashMinor: held('cash'), bankMinor: held('bank'),
     expensesMinor: n(expenses._sum.amountMinor),
     owedToYou: await dues('customers', only), youOwe: await dues('suppliers', only),
-    gst: { outputTaxMinor: gst.outputTaxMinor, inputTaxMinor: gst.inputTaxMinor, netPayableMinor: gst.netPayableMinor, expenseTaxMinor: gst.expenseTaxMinor },
+    gst: { outputTaxMinor: gst.outputTaxMinor, inputTaxMinor: gst.inputTaxMinor, netPayableMinor: gst.netPayableMinor, waitingTaxMinor: gst.waitingTaxMinor, expenseTaxMinor: gst.expenseTaxMinor },
   };
 }
 

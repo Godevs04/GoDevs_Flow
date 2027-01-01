@@ -179,6 +179,7 @@ model PurchaseReceipt {
   lines           PurchaseReceiptLine[]
   taxSummary      PurchaseReceiptTax[]
   allocations     SupplierPaymentAllocation[]
+  gstCredit       GstCredit?
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

@@ -22,6 +22,7 @@ import type { PurchaseOrder } from './PurchaseOrdersPage';
 import { BillPhotos } from './BillPhotos';
 import { useSameDelivery, type SeparateFrom } from './SameDelivery';
 import { SupplierDrawer } from './SuppliersPage';
+import { PurchaseGst } from '../money/GstCreditPage';
 
 interface ReceiptLine extends PackedLine {
   productId: string; name: string; sku: string; unit?: string; hsn?: string; qtyMilli: number; freeQtyMilli?: number; unitPriceMinor: number; discountRate?: number; taxRate: number;
@@ -332,6 +333,7 @@ export function PurchaseDetailPage() {
               ...(r.dueDate && !isReturn ? [['Due', date(r.dueDate)] as [string, React.ReactNode]] : []),
             ]} />
           </Panel>
+          {!isReturn && r.taxUse === 'credit' && r.status !== 'void' && <PurchaseGst receiptId={r.id} />}
           <Panel title="Details">
             <Meta items={[
               ['Supplier', can('purchasing.supplier.view') ? <Link key="s" to={`/app/suppliers/${r.supplierId}`} className="text-brand hover:underline">{r.supplier.name}</Link> : r.supplier.name],
@@ -358,7 +360,7 @@ export function PurchaseDetailPage() {
       </div>
       {cancelling && (
         <CancelDialog path={`/purchases/${r.id}/void`} title={`Cancel goods receipt ${r.number}?`} confirm="Cancel receipt" done={`${r.number} cancelled`}
-          body={`The stock leaves again and the supplier's bill${r.taxUse === 'cost' ? '' : ', input GST'} and accounting entries are reversed. The receipt stays on record, marked cancelled.`}
+          body={`The stock leaves again and the supplier's bill${r.taxUse === 'cost' ? '' : ', its GST'} and accounting entries are reversed. The receipt stays on record, marked cancelled.`}
           refresh={['purchases', 'purchase', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers']} onClose={() => setCancelling(false)} />
       )}
       {returnable && <ReturnDialog open={returning} onClose={() => setReturning(false)} receipt={r} />}

@@ -138,6 +138,8 @@ function Root({ bar }: { bar: 'light' | 'dark' }) {
           <Stack.Screen name="expenses/index" options={{ title: 'Expenses' }} />
           <Stack.Screen name="expenses/new" options={{ title: 'Record expense' }} />
           <Stack.Screen name="money" options={{ title: 'Money' }} />
+          <Stack.Screen name="gst-credit/index" options={{ title: 'GST on purchases' }} />
+          <Stack.Screen name="gst-credit/[id]" options={{ title: 'GST of a purchase' }} />
           <Stack.Screen name="shift/index" options={{ title: 'Cash shift' }} />
           <Stack.Screen name="shift/[id]" options={{ title: 'Shift' }} />
           <Stack.Screen name="finance" options={{ title: 'Financial summary' }} />

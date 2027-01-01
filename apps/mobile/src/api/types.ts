@@ -1,4 +1,4 @@
-import type { GstRule, GstScheme } from '@godevsflow/shared/billing';
+import type { CreditMatch, GstRule, GstScheme, TaxAmounts } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import type { ProductDetails } from '@godevsflow/shared/industry';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
@@ -125,8 +125,15 @@ export interface Account { id: string; code: string; name: string; type: string;
 export interface Dues { totalMinor: number; count: number; top: { id: string; name: string; amountMinor: number }[] }
 export interface MoneySummary {
   from: string; to: string; wholeBusiness: boolean; moneyInMinor: number; moneyOutMinor: number; moneyIn: { kind: string; label: string; amountMinor: number }[]; moneyOut: { kind: string; label: string; amountMinor: number }[];
-  cashMinor: number | null; bankMinor: number | null; expensesMinor: number; owedToYou: Dues; youOwe: Dues; gst: { outputTaxMinor: number; inputTaxMinor: number; netPayableMinor: number; expenseTaxMinor: number };
+  cashMinor: number | null; bankMinor: number | null; expensesMinor: number; owedToYou: Dues; youOwe: Dues; gst: { outputTaxMinor: number; inputTaxMinor: number; waitingTaxMinor?: number; netPayableMinor: number; expenseTaxMinor: number };
 }
+/** GST paid on one supplier bill, and where it stands. */
+export interface GstCredit {
+  id: string; receiptId: string | null; number: string; billDate: string; supplierName: string; supplierGstin: string | null; supplierInvoiceNo: string | null; bill: TaxAmounts;
+  waitingMinor: number; claimedMinor: number; givenBackMinor: number; lostMinor: number; claimableMinor: number; toGiveBackMinor: number; claimAgainMinor: number; unpaidMinor: number | null; claimUntil: string; late: boolean; match: CreditMatch;
+}
+export interface GstCreditEntry { id: string; step: string; returnMonth: string | null; totalMinor: number; reason: string | null; takenBack: boolean; createdAt: string; createdByName: string | null }
+export interface GstCreditPage extends Page<GstCredit> { summary: { waitingMinor: number; claimedMinor: number; givenBackMinor: number; late: { count: number; amountMinor: number }; soon: { count: number; amountMinor: number; until: string | null } } }
 
 export interface Employee { id: string; code: string; name: string; phone: string | null; email: string | null; designation: string | null; department: string | null; joinDate: string; status: string; leaveBalance?: Record<string, number> }
 export interface Leave { id: string; employeeId: string; employeeName: string | null; type: string; from: string; to: string; halfDay: boolean; daysMilli: number; reason: string; status: string; decidedBy: string | null; decisionNote: string | null; createdAt: string }
