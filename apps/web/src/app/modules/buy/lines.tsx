@@ -190,7 +190,7 @@ function DateBox({ label, value, onChange }: { label: string; value: string; onC
 }
 
 /** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */
-export function EstimateBox({ lines, noGst = false, inCost = false, extra }: { lines: PLine[]; noGst?: boolean; /** No credit: the GST on the bill is part of the cost. */ inCost?: boolean; extra?: React.ReactNode }) {
+export function EstimateBox({ lines, noGst = false, inCost = false, extra }: { lines: PLine[]; noGst?: boolean; /** No credit: the GST on the bill is part of the cost, for this reason. */ inCost?: string | false; extra?: React.ReactNode }) {
   const calc = useMemo(() => {
     const ready = lines.filter(isReady);
     if (!ready.length) return null;
@@ -210,7 +210,7 @@ export function EstimateBox({ lines, noGst = false, inCost = false, extra }: { l
         <span className="text-[22px] font-semibold tracking-[-0.02em] tabular">{money(calc?.totalMinor ?? 0)}</span>
       </div>
       <p className="mt-1 text-2xs text-ink-3">Final figures, including the IGST / CGST + SGST split, are calculated by the server when you save.</p>
-      {inCost && !!calc?.taxMinor && <p className="mt-1 text-2xs text-ink-3">You cannot claim this GST. It is added to what the goods cost you.</p>}
+      {inCost && !!calc?.taxMinor && <p className="mt-1 text-2xs text-ink-3">{inCost}, so this GST cannot be claimed. It is added to what the goods cost you.</p>}
       {extra}
     </div>
   );

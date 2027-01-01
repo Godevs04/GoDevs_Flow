@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { can as canEval, isOwner } from '@godevsflow/shared/permissions';
-import { setGstRules, type GstRule, type GstScheme } from '@godevsflow/shared/billing';
+import { setGstRules, whyNoCredit, type GstRule, type GstScheme } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import { configureRealm, setToken } from './api';
 
@@ -126,3 +126,5 @@ configureRealm('platform', {
 /** Whether GST paid is kept apart as a possible credit. If not, it is part of the cost. */
 export const useGstCredit = (branchId?: string | null) => useTenant((s) => { const b = s.session?.branches.find((x) => x.id === (branchId ?? s.branchId)); return (b?.gstCredit ?? b?.chargesGst) !== false; });
 export const useGstScheme = () => useTenant((s) => s.session?.organization.gstScheme ?? 'regular');
+/** Why GST paid is no credit, as the beginning of a sentence. */
+export const useWhyNoCredit = (branchId?: string | null) => useTenant((s) => { const b = s.session?.branches.find((x) => x.id === (branchId ?? s.branchId)); return whyNoCredit(b?.chargesGst !== false, s.session?.organization.gstScheme); });

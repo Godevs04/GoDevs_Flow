@@ -5,7 +5,7 @@ import type { Expense } from '@/api/types';
 import { CashQuestion, cashQuestion } from '@/features/sales/cash';
 import { useShiftAt } from '@/features/sales/shift';
 import { isoDay, money, toMinor } from '@/lib/format';
-import { useCan, useGstCredit, useSession } from '@/session/store';
+import { useCan, useGstCredit, useWhyNoCredit, useSession } from '@/session/store';
 import { Button, Notice } from '@/ui/base';
 import { BranchPicker } from '@/ui/BranchPicker';
 import { DatePicker, FilterChips, SelectField, TextInput } from '@/ui/inputs';
@@ -18,6 +18,7 @@ export default function NewExpense() {
   const can = useCan();
   const branchId = useSession((s) => s.branchId);
   const gstCredit = useGstCredit(branchId);
+  const why = useWhyNoCredit(branchId);
   const accounts = useApi<{ items: { id: string; code: string; name: string }[] }>('/expenses/categories', undefined, { enabled: can('accounting.expense.create') });
   const [f, setF] = useState({ accountId: '', amount: '', tax: '', payee: '', note: '', reference: '', date: isoDay() });
   const [method, setMethod] = useState<Method>('cash');
@@ -42,7 +43,7 @@ export default function NewExpense() {
       <FilterChips label="Paid by" value={method} onChange={setMethod} options={[{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'card', label: 'Card' }, { value: 'bank', label: 'Bank' }]} />
       {inDrawer ? <FilterChips label="Cash taken from" value={from} onChange={setFrom} options={[{ value: 'drawer', label: 'My open drawer' }, { value: 'elsewhere', label: 'Somewhere else' }]} /> : null}
       <TextInput label="Paid to (optional)" value={f.payee} onChangeText={set('payee')} maxLength={120} />
-      <TextInput label="GST in this amount (optional)" hint={gstCredit ? 'Kept separate. It is not claimed as credit.' : 'Part of the expense: you have no GST credit'} prefix="₹" keyboardType="decimal-pad" value={f.tax} onChangeText={set('tax')} error={f.tax && badTax ? 'Must be less than the amount' : undefined} />
+      <TextInput label="GST in this amount (optional)" hint={gstCredit ? 'Kept separate. It is not claimed as credit.' : `Part of the expense. ${why}.`} prefix="₹" keyboardType="decimal-pad" value={f.tax} onChangeText={set('tax')} error={f.tax && badTax ? 'Must be less than the amount' : undefined} />
       <TextInput label="Reference (optional)" value={f.reference} onChangeText={set('reference')} maxLength={80} />
       <TextInput label="Note (optional)" value={f.note} onChangeText={set('note')} maxLength={300} multiline />
     </Screen>

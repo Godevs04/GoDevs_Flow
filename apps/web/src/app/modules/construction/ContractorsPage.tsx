@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { gstRule } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useGstCredit } from '../../../lib/session';
+import { useCan, useGstCredit, useWhyNoCredit } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, RateInput, Select, Skeleton, Table, Td, Th, Tr, pct, toast, type PartyLite } from '../../../ui';
 import { newKey } from '../restaurant/payments';
 import { Figure, ProjectSelect, ReasonDialog, isoDay, rupees } from '../projects/shared';
@@ -81,7 +81,7 @@ function ContractCard({ c }: { c: Contract }) {
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold">{c.supplier.name} <span className="font-mono text-[12px] font-normal text-ink-3">{c.number}</span>{c.closed && <Badge tone="neutral" className="ml-2">Closed</Badge>}</p>
           <p className="text-[12.5px] text-ink-2">{c.scope} · <span className="text-ink-3">{c.project?.code}</span></p>
-          <p className="mt-0.5 text-2xs text-ink-3">GST {pct(c.taxRate)}{c.supplier.gstin ? ` · ${c.supplier.gstin} (${gstCredit ? 'input credit taken' : 'you have no GST credit: GST is part of the cost'})` : ' · unregistered: GST is part of the cost'} · retention {pct(c.retentionRate)} · TDS 194C: {CONTRACTOR_TYPE[c.contractorType ?? 'other']}</p>
+          <p className="mt-0.5 text-2xs text-ink-3">GST {pct(c.taxRate)}{c.supplier.gstin ? ` · ${c.supplier.gstin} (${gstCredit ? 'input credit taken' : 'GST is part of the cost'})` : ' · unregistered: GST is part of the cost'} · retention {pct(c.retentionRate)} · TDS 194C: {CONTRACTOR_TYPE[c.contractorType ?? 'other']}</p>
           {c.closed && <p className="mt-0.5 text-2xs text-ink-3">Closed {date(c.closed.at)}{c.closed.by ? ` by ${c.closed.by.name}` : ''}: {c.closed.reason}. No more bills; retention can still be released.</p>}
           {!!c.revisions?.length && <p className="mt-0.5 text-2xs text-ink-3">Revised {c.revisions.length}×: {c.revisions.map((r) => `${date(r.at)} ${money(r.fromValueMinor)} → ${money(r.toValueMinor)} (${r.reason})`).join(' · ')}</p>}
         </div>
@@ -152,6 +152,7 @@ function ContractCard({ c }: { c: Contract }) {
 
 function RaBillDialog({ c, onClose }: { c: Contract; onClose: () => void }) {
   const gstCredit = useGstCredit();
+  const why = useWhyNoCredit();
   const qc = useQueryClient();
   const [f, setF] = useState({ date: isoDay(), work: null as number | null, description: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -180,7 +181,7 @@ function RaBillDialog({ c, onClose }: { c: Contract; onClose: () => void }) {
         <div className="flex justify-between"><span className="text-ink-3">GST {pct(c.taxRate)} (worked out on submission)</span><span className="text-ink-3">—</span></div>
         <div className="flex justify-between"><span className="text-ink-3">Retention {pct(c.retentionRate)} held back</span><span className="tabular">−{money(retention)}</span></div>
         <div className="flex justify-between"><span className="text-ink-3">TDS 194C {tdsRate ? pct(tdsRate) : ''}</span><span className="text-ink-3">{tdsRate ? 'worked out on approval, once the limits are crossed' : 'not deducted'}</span></div>
-        {(!c.supplier.gstin || !gstCredit) && <p className="pt-1 text-2xs text-ink-3">{c.supplier.gstin ? 'You have no GST credit' : 'The contractor has no GSTIN'}: any GST charged is booked as project cost, with no input credit.</p>}
+        {(!c.supplier.gstin || !gstCredit) && <p className="pt-1 text-2xs text-ink-3">{c.supplier.gstin ? why : 'The contractor has no GSTIN'}: any GST charged is booked as project cost, with no input credit.</p>}
       </div>
     </Dialog>
   );

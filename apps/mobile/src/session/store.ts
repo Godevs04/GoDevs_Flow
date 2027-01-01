@@ -1,6 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import { create } from 'zustand';
-import { setGstRules } from '@godevsflow/shared/billing';
+import { setGstRules, whyNoCredit } from '@godevsflow/shared/billing';
 import { can as allowed, isOwner } from '@godevsflow/shared/permissions';
 import { ApiError, configureClient, newEpoch, refresh, revoke, signIn as apiSignIn } from '@/api/client';
 import type { Session } from '@/api/types';
@@ -169,6 +169,8 @@ export function useCan() {
 export const useChargesGst = (branchId?: string | null) => useSession((x) => x.session?.branches.find((b) => b.id === (branchId ?? x.branchId))?.chargesGst !== false);
 /** Whether GST paid is kept apart as a possible credit. If not, it is part of the cost. */
 export const useGstCredit = (branchId?: string | null) => useSession((x) => { const b = x.session?.branches.find((y) => y.id === (branchId ?? x.branchId)); return (b?.gstCredit ?? b?.chargesGst) !== false; });
+/** Why GST paid is no credit, as the beginning of a sentence. */
+export const useWhyNoCredit = (branchId?: string | null) => useSession((x) => whyNoCredit(x.session?.branches.find((y) => y.id === (branchId ?? x.branchId))?.chargesGst !== false, x.session?.organization.gstScheme));
 export const useGstScheme = () => useSession((x) => x.session?.organization.gstScheme ?? 'regular');
 export const useIsOwner = () => useSession((x) => !!x.session && isOwner(x.session));
 

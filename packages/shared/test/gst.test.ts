@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { billTitle, byPriceNotices, calculateDocument, ENDED_GST_RATES, FIRST_GST_RULES, gstByPriceLabel, gstRule, indiaDay, itemRateAt, knownGstRate, lineTax, mrpError, setGstRules, slabsWith } from '../src/billing';
+import { billTitle, byPriceNotices, calculateDocument, ENDED_GST_RATES, FIRST_GST_RULES, gstByPriceLabel, gstRule, indiaDay, itemRateAt, knownGstRate, lineTax, mrpError, setGstRules, slabsWith, whyNoCredit } from '../src/billing';
 import { productDetails } from '../src/industry';
 
 const shoe = { taxRate: 500, details: { gstByPrice: true } };
@@ -145,5 +145,8 @@ describe('the heading of a bill', () => {
     expect(billTitle({ composition: true })).toBe('Invoice');
     expect(billTitle({ gstin: '33AAKCA1234F1Z5' })).toBe('Tax invoice');
     expect(billTitle({ gstin: '33AAKCA1234F1Z5', composition: true })).toBe('Bill of supply');
+  });
+  it('why there is no credit is named by its real reason', () => {
+    expect([whyNoCredit(false), whyNoCredit(false, 'regular'), whyNoCredit(false, 'composition'), whyNoCredit(true, 'no_credit')]).toEqual(['You have no GSTIN', 'You have no GSTIN', 'You are under the composition scheme', 'Your own GST rate allows no credit']);
   });
 });

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useGstCredit, useGstScheme, useIsOwner, useTenant } from '../../../lib/session';
+import { useCan, useGstCredit, useGstScheme, useIsOwner, useTenant, useWhyNoCredit } from '../../../lib/session';
 import { followsPrice, inPacks } from '@godevsflow/shared/billing';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, PartyPicker, QtyInput, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr,
@@ -124,7 +124,8 @@ export function NewPurchasePage() {
   const credit = useGstCredit(whs.data?.find((w) => w.id === warehouseId)?.branchId);
   const noCreditTrade = useGstScheme() === 'no_credit' && !chargesNoGst(supplier);
   const [forResale, setForResale] = useState(false);
-  const inCost = !credit && !(noCreditTrade && forResale);
+  const why = useWhyNoCredit(whs.data?.find((w) => w.id === warehouseId)?.branchId);
+  const inCost = !credit && !(noCreditTrade && forResale) && why;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newSupplier, setNewSupplier] = useState(false);
   const [prefilled, setPrefilled] = useState(false);

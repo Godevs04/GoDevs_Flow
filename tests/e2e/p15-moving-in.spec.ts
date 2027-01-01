@@ -27,10 +27,16 @@ for (const [n, viewport] of [['desk', { width: 1280, height: 900 }], ['phone', {
     test.use({ viewport, actionTimeout: 10_000 });
     const picture = async (page: Page, name: string) => { await fits(page, name); await page.screenshot({ path: `${SHOTS}/p15-${name}-${n}.png`, fullPage: true, animations: 'disabled' }); };
     const step = async (page: Page, name: string) => {
-      if (n === 'desk') return page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name }).click();
+      // The steps share button names, so the next click must wait until the page shows the new one.
+      if (n === 'desk') {
+        const button = page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name });
+        await button.click();
+        return expect(button).toHaveAttribute('aria-current', 'step');
+      }
       const select = page.getByLabel('Step', { exact: true });
       const value = await select.locator('option', { hasText: name }).getAttribute('value');
       await select.selectOption(value!);
+      await expect(select).toHaveValue(value!);
     };
 
     test('moves in completely', async ({ page, consoleErrors: _ }) => {

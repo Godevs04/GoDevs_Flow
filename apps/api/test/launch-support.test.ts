@@ -423,7 +423,7 @@ describe('mail', () => {
     const o = await registerOrg({ name: 'Evil\r\nBcc: all@example.test' });
     const c = await ticket(o.token, { subject: 'Hi\r\nBcc: x@example.test http://evil.test', message: 'http://evil.test/click' });
     const answer = (body: string) => post(operator, `/platform/helpdesk/conversations/${c.id}/messages`, { body });
-    expect((await answer('The code is 1234')).body.mail).toBe('sent');
+    expect((await answer('The code is quagga')).body.mail).toBe('sent');
     expect((await answer('And more')).body.mail).toBe('not_needed');
     await post(o.token, `/support/conversations/${c.id}/read`);
     expect((await answer('Third')).body.mail).toBe('sent');
@@ -435,7 +435,7 @@ describe('mail', () => {
     expect(mails.map((m) => m.to)).toEqual(['help@godevs.test', o.email, o.email, 'help@godevs.test']);
     expect(mails[3]).toMatchObject({ title: `New message in ${c.number}` });
     expect(mails[1]).toMatchObject({ title: `GoDevsFlow support answered ${c.number}`, link: `/app/help/${c.id}` });
-    expect(JSON.stringify(mails)).not.toMatch(/evil|Bcc|1234/i);
+    expect(JSON.stringify(mails)).not.toMatch(/evil|Bcc|quagga/i);
     // Someone reading along in a chat gets no mail for every line.
     const chat = (await post(o.token, '/support/conversations', { channel: 'chat', message: 'Quick question' })).body;
     expect((await post(operator, `/platform/helpdesk/conversations/${chat.id}/messages`, { body: 'Yes?' })).body.mail).toBe('not_needed');
